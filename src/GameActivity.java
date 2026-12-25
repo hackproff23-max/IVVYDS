@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
+import android.media.*;
 
 public class GameActivity extends Activity implements SurfaceHolder.Callback {
     private final Bitmap frame = Bitmap.createBitmap(256, 384, Bitmap.Config.RGB_565);
@@ -86,23 +87,24 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
                 return;
             }
         }
-        long next = System.nanoTime();
+        int min = AudioTrack.getMinBufferSize(44100, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
+        AudioTrack audio = new AudioTrack(AudioManager.STREAM_MUSIC, 44100, AudioFormat.CHANNEL_OUT_STEREO,
+                AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 16384), AudioTrack.MODE_STREAM);
+        short[] pcm = new short[8192];
+        audio.play();
         while (running) {
-            Core.step(frame, keys, x, y, down);
-            Canvas c = holder.lockHardwareCanvas();
-            if (c != null) {
-                c.drawColor(Color.BLACK);
-                c.drawBitmap(frame, null, dst, null);
-                holder.unlockCanvasAndPost(c);
+            int r = Core.step(frame, keys, x, y, down, pcm);
+            if ((r & 0x10000) != 0) {
+                Canvas c = holder.lockHardwareCanvas();
+                if (c != null) {
+                    c.drawColor(Color.BLACK);
+                    c.drawBitmap(frame, null, dst, null);
+                    holder.unlockCanvasAndPost(c);
+                }
             }
-            next += 16_715_000L;
-            long wait = (next - System.nanoTime()) / 1_000_000L;
-            if (wait > 0) {
-                try { Thread.sleep(wait); } catch (InterruptedException ignored) { }
-            } else {
-                next = System.nanoTime();
-            }
+            audio.write(pcm, 0, r & 0xffff);
         }
+        audio.release();
     }
 
     private File copyRom() throws IOException {

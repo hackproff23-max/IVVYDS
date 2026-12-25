@@ -7,6 +7,8 @@ static char dir[512];
 static int keys, tx, ty, touching;
 static void *pixels;
 static AndroidBitmapInfo bmp;
+static int16_t snd[8192];
+static int nsnd, drew;
 
 static bool env_cb(unsigned cmd, void *data) {
     if (cmd == RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY || cmd == RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY) {
@@ -20,8 +22,9 @@ static bool env_cb(unsigned cmd, void *data) {
         v->value = NULL;
         if (!strcmp(v->key, "desmume_cpu_mode")) v->value = "jit";
         if (!strcmp(v->key, "desmume_num_cores")) v->value = "4";
-        if (!strcmp(v->key, "desmume_frameskip")) v->value = "1";
+        if (!strcmp(v->key, "desmume_frameskip")) v->value = "2";
         if (!strcmp(v->key, "desmume_advanced_timing")) v->value = "disabled";
+        if (!strcmp(v->key, "desmume_gfx_edgemark")) v->value = "disabled";
         if (!strcmp(v->key, "desmume_pointer_type")) v->value = "touch";
         if (!strcmp(v->key, "desmume_screens_layout")) v->value = "top/bottom";
         return v->value != NULL;
@@ -29,14 +32,14 @@ static bool env_cb(unsigned cmd, void *data) {
     return false;
 }
 static void video_cb(const void *data, unsigned w, unsigned h, size_t pitch) {
-    if (!data || !pixels) return;
+    if (!data || !pixels) return; drew = 1;
     unsigned rows = h < bmp.height ? h : bmp.height;
     unsigned cols = w < bmp.width ? w : bmp.width;
     for (unsigned y = 0; y < rows; y++)
         memcpy((char *)pixels + y * bmp.stride, (const char *)data + y * pitch, cols * 2);
 }
 static void audio_cb(int16_t l, int16_t r) {}
-static size_t batch_cb(const int16_t *d, size_t frames) { return frames; }
+static size_t batch_cb(const int16_t *d, size_t frames) { size_t n = frames * 2; if (n > 8192 - nsnd) n = 8192 - nsnd; memcpy(snd + nsnd, d, n * 2); nsnd += n; return frames; }
 static void poll_cb(void) {}
 static int16_t input_cb(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port) return 0;
@@ -66,13 +69,15 @@ JNIEXPORT jboolean JNICALL Java_com_ivvy_ds_Core_load(JNIEnv *e, jclass c, jstri
     (*e)->ReleaseStringUTFChars(e, rom, path);
     return ok;
 }
-JNIEXPORT void JNICALL Java_com_ivvy_ds_Core_step(JNIEnv *e, jclass c, jobject bitmap, jint k, jint x, jint y, jboolean down) {
-    keys = k; tx = x; ty = y; touching = down;
+JNIEXPORT jint JNICALL Java_com_ivvy_ds_Core_step(JNIEnv *e, jclass c, jobject bitmap, jint k, jint x, jint y, jboolean down, jshortArray out) {
+    keys = k; tx = x; ty = y; touching = down; nsnd = 0; drew = 0;
     AndroidBitmap_getInfo(e, bitmap, &bmp);
-    if (AndroidBitmap_lockPixels(e, bitmap, &pixels)) return;
+    if (AndroidBitmap_lockPixels(e, bitmap, &pixels)) return 0;
     retro_run();
     AndroidBitmap_unlockPixels(e, bitmap);
     pixels = NULL;
+    (*e)->SetShortArrayRegion(e, out, 0, nsnd, snd);
+    return nsnd | (drew << 16);
 }
 JNIEXPORT void JNICALL Java_com_ivvy_ds_Core_close(JNIEnv *e, jclass c) {
     retro_unload_game();
