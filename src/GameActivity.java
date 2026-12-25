@@ -101,6 +101,11 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         short[] pcm = new short[8192];
         long cost = 0;
         int count = 0, skip = 1;
+        String[] info = {"medindo..."};
+        long mark = System.nanoTime();
+        Paint paint = new Paint();
+        paint.setColor(Color.GREEN);
+        paint.setTextSize(32);
         audio.play();
         while (running) {
             long start = System.nanoTime();
@@ -113,6 +118,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
                     if (c == null) return;
                     c.drawColor(Color.BLACK);
                     c.drawBitmap(show, null, dst, null);
+                    c.drawText(info[0], 16, 40, paint);
                     holder.unlockCanvasAndPost(c);
                 });
             }
@@ -124,6 +130,9 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
             });
             if (++count == 60) {
                 long ms = cost / count / 1_000_000L;
+                long now = System.nanoTime();
+                info[0] = (60_000_000_000L / (now - mark)) + " fps | nucleo " + ms + " ms | pulo " + skip;
+                mark = now;
                 if (ms >= 15 && skip < 4) Core.setSkip(++skip);
                 else if (ms < 10 && skip > 1) Core.setSkip(--skip);
                 cost = 0;
