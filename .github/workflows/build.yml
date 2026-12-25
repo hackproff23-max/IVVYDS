@@ -12,9 +12,9 @@ jobs:
       - run: |
           git clone https://github.com/libretro/desmume2015 core
           git -C core checkout 422b688009ccb9f2917c086a8fe79c8cecb030ae
-          (cd core && "$ANDROID_NDK_HOME/ndk-build" -j4 NDK_PROJECT_PATH=. \
-            APP_BUILD_SCRIPT=desmume/src/libretro/jni/Android.mk \
-            NDK_APPLICATION_MK=desmume/src/libretro/jni/Application.mk \
+          (cd core && "$ANDROID_NDK_HOME/ndk-build" -j4 NDK_PROJECT_PATH="$PWD" \
+            APP_BUILD_SCRIPT="$PWD"/desmume/src/libretro/jni/Android.mk \
+            NDK_APPLICATION_MK="$PWD"/desmume/src/libretro/jni/Application.mk \
             APP_ABI="armeabi-v7a arm64-v8a" APP_PLATFORM=android-24)
           TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           for P in armeabi-v7a:armv7a-linux-androideabi arm64-v8a:aarch64-linux-android; do
