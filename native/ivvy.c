@@ -4,6 +4,8 @@
 #include "libretro.h"
 
 static char dir[512];
+static char skipv[2] = "1";
+static bool changed;
 static int keys, tx, ty, touching;
 static void *pixels;
 static AndroidBitmapInfo bmp;
@@ -17,12 +19,13 @@ static bool env_cb(unsigned cmd, void *data) {
     if (cmd == RETRO_ENVIRONMENT_SET_PIXEL_FORMAT)
         return *(enum retro_pixel_format *)data == RETRO_PIXEL_FORMAT_RGB565;
     if (cmd == RETRO_ENVIRONMENT_GET_CAN_DUPE) { *(bool *)data = true; return true; }
+    if (cmd == RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE) { *(bool *)data = changed; changed = false; return true; }
     if (cmd == RETRO_ENVIRONMENT_GET_VARIABLE) {
         struct retro_variable *v = data;
         v->value = NULL;
         if (!strcmp(v->key, "desmume_cpu_mode")) v->value = "jit";
         if (!strcmp(v->key, "desmume_num_cores")) v->value = "4";
-        if (!strcmp(v->key, "desmume_frameskip")) v->value = "2";
+        if (!strcmp(v->key, "desmume_frameskip")) v->value = skipv;
         if (!strcmp(v->key, "desmume_advanced_timing")) v->value = "disabled";
         if (!strcmp(v->key, "desmume_gfx_edgemark")) v->value = "disabled";
         if (!strcmp(v->key, "desmume_pointer_type")) v->value = "touch";
@@ -82,4 +85,8 @@ JNIEXPORT jint JNICALL Java_com_ivvy_ds_Core_step(JNIEnv *e, jclass c, jobject b
 JNIEXPORT void JNICALL Java_com_ivvy_ds_Core_close(JNIEnv *e, jclass c) {
     retro_unload_game();
     retro_deinit();
+}
+JNIEXPORT void JNICALL Java_com_ivvy_ds_Core_setSkip(JNIEnv *e, jclass c, jint n) {
+    skipv[0] = '0' + n;
+    changed = true;
 }

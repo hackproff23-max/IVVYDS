@@ -8,6 +8,7 @@ import android.view.*;
 import android.widget.*;
 import java.io.*;
 import android.media.*;
+import java.util.concurrent.*;
 
 public class GameActivity extends Activity implements SurfaceHolder.Callback {
     private final Bitmap frame = Bitmap.createBitmap(256, 384, Bitmap.Config.RGB_565);
@@ -87,23 +88,54 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
                 return;
             }
         }
+        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DISPLAY);
         int min = AudioTrack.getMinBufferSize(44100, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
         AudioTrack audio = new AudioTrack(AudioManager.STREAM_MUSIC, 44100, AudioFormat.CHANNEL_OUT_STEREO,
                 AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 16384), AudioTrack.MODE_STREAM);
+        ExecutorService screen = Executors.newSingleThreadExecutor();
+        ExecutorService sound = Executors.newSingleThreadExecutor();
+        Semaphore slots = new Semaphore(4);
+        Bitmap show = frame.copy(Bitmap.Config.RGB_565, true);
+        Canvas copy = new Canvas(show);
+        Future<?> draw = null;
         short[] pcm = new short[8192];
+        long cost = 0;
+        int count = 0, skip = 1;
         audio.play();
         while (running) {
+            long start = System.nanoTime();
             int r = Core.step(frame, keys, x, y, down, pcm);
-            if ((r & 0x10000) != 0) {
-                Canvas c = holder.lockHardwareCanvas();
-                if (c != null) {
+            cost += System.nanoTime() - start;
+            if ((r & 0x10000) != 0 && (draw == null || draw.isDone())) {
+                copy.drawBitmap(frame, 0, 0, null);
+                draw = screen.submit(() -> {
+                    Canvas c = holder.lockHardwareCanvas();
+                    if (c == null) return;
                     c.drawColor(Color.BLACK);
-                    c.drawBitmap(frame, null, dst, null);
+                    c.drawBitmap(show, null, dst, null);
                     holder.unlockCanvasAndPost(c);
-                }
+                });
             }
-            audio.write(pcm, 0, r & 0xffff);
+            short[] chunk = java.util.Arrays.copyOf(pcm, r & 0xffff);
+            slots.acquireUninterruptibly();
+            sound.execute(() -> {
+                audio.write(chunk, 0, chunk.length);
+                slots.release();
+            });
+            if (++count == 60) {
+                long ms = cost / count / 1_000_000L;
+                if (ms >= 15 && skip < 4) Core.setSkip(++skip);
+                else if (ms < 10 && skip > 1) Core.setSkip(--skip);
+                cost = 0;
+                count = 0;
+            }
         }
+        screen.shutdown();
+        sound.shutdown();
+        try {
+            screen.awaitTermination(1, TimeUnit.SECONDS);
+            sound.awaitTermination(1, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) { }
         audio.release();
     }
 

@@ -10,4 +10,5 @@ final class Core {
     static native boolean load(String rom, String dir);
     static native int step(Bitmap frame, int keys, int x, int y, boolean down, short[] pcm);
     static native void close();
+    static native void setSkip(int n);
 }
