@@ -10,6 +10,20 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: |
+          git clone https://github.com/libretro/desmume2015 core
+          git -C core checkout 422b688009ccb9f2917c086a8fe79c8cecb030ae
+          (cd core && "$ANDROID_NDK_HOME/ndk-build" -j4 NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=desmume/src/libretro/jni/Android.mk \
+            NDK_APPLICATION_MK=desmume/src/libretro/jni/Application.mk \
+            APP_ABI="armeabi-v7a arm64-v8a" APP_PLATFORM=android-24)
+          TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for P in armeabi-v7a:armv7a-linux-androideabi arm64-v8a:aarch64-linux-android; do
+            ABI=${P%:*}; mkdir -p out/lib/$ABI
+            cp core/libs/$ABI/libretro.so out/lib/$ABI/
+            "$TC/${P#*:}24-clang" -shared -fPIC -O2 native/ivvy.c \
+              -I core/desmume/src/libretro-common/include \
+              out/lib/$ABI/libretro.so -ljnigraphics -o out/lib/$ABI/libivvy.so
+          done
           "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" >/dev/null
           JAR="$ANDROID_HOME/platforms/android-34/android.jar"
           export PATH="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1):$PATH"
@@ -18,7 +32,7 @@ jobs:
           aapt2 link -I "$JAR" --manifest AndroidManifest.xml -o out/base.apk out/res.zip
           javac --release 8 -encoding utf-8 -cp "$JAR" -d out/classes src/*.java
           d8 --min-api 24 --lib "$JAR" --output out $(find out/classes -name '*.class')
-          (cd out && zip -q base.apk classes.dex)
+          (cd out && zip -qr base.apk classes.dex lib)
           zipalign -f 4 out/base.apk out/aligned.apk
           keytool -genkeypair -keystore out/teste.jks -alias t -keyalg RSA -validity 10000 -dname CN=IVVYDS -storepass android -keypass android
           apksigner sign --ks out/teste.jks --ks-pass pass:android --out out/IVVYDS.apk out/aligned.apk
